@@ -1,0 +1,4 @@
+_pages_dist/
+*.tmp
+__pycache__/
+*.pyc
