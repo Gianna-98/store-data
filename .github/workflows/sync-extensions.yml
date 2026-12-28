@@ -1,0 +1,54 @@
+name: Sync VMH Extensions
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout store-data
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache extension binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            apk
+            icon
+          key: vmh-ext-cache-${{ hashFiles('manifest.json') }}
+          restore-keys: |
+            vmh-ext-cache-
+
+      - name: Sync extensions from Keiyoushi
+        run: python scripts/sync_extensions.py --deploy-dir _pages_dist --no-repo-binaries
+
+      - name: Commit updated catalog metadata
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.min.json index.json index.html manifest.json
+          if git diff --cached --quiet; then
+            echo "No catalog changes to commit."
+          else
+            git commit -m "chore(sync): update extension catalog ($(date -u +%Y-%m-%d))"
+            git push
+          fi
+
+      - name: Deploy to Cloudflare Pages
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy _pages_dist --project-name=vmh-extensions --branch=main
